@@ -1,0 +1,106 @@
+// Code your design here
+module axi_4096(
+  input bit clk,
+  input logic rst_n,
+  input  logic      awvalid,
+  input logic [2:0] awsize,
+  input logic [7:0] awlen
+);
+//   property data_transfer_limit_p;
+//     @(posedge clk)
+//     disable iff (!rst_n)
+//     awvalid |-> (((1<<awsize) * (awlen+1)) <= 4096);
+//   endproperty
+  
+//   A1: assert property(data_transfer_limit_p)
+//     else $error("AXI 4K boundary violation: awsize=%0d awlen=%0d Total=%0d",awsize,awlen,((1<<awsize) * (awlen+1)));
+  
+  always @(posedge clk) begin
+    if (rst_n && awvalid) begin
+      // Calculate total transfer size
+      int total_size;
+      total_size = (1 << awsize) * (awlen + 1);
+
+      // Immediate assertion
+      assert (total_size <= 4096)
+        else $error("AXI 4K boundary violation: awsize=%0d awlen=%0d Total=%0d",awsize,awlen,total_size);
+    end
+  end
+  
+endmodule
+
+
+
+`timescale 1ns/1ns
+
+class packet;
+  rand bit [2:0] awsize;
+  rand bit [7:0] awlen; 
+  
+  constraint c_legal_illegal{
+    awsize inside {[0:7]};
+    awlen  inside {[0:255]};
+  }
+  
+endclass
+
+    
+// Code your testbench here
+module tb;
+  bit clk;
+  logic rst_n;
+  logic awvalid;
+  logic [2:0] awsize;
+  logic [7:0] awlen; 
+  
+  //DUT
+  axi_4096 dut1(
+    .clk(clk),
+    .rst_n(rst_n),
+    .awvalid(awvalid),
+    .awsize(awsize),
+    .awlen(awlen)
+  );
+  always #5 clk = ~clk;
+  
+  packet pkt;
+  
+  covergroup axi_cov @(posedge clk);
+    awsize_cp : coverpoint awsize {bins all_sizes[] = {[0:7]};}
+    awlen_cp  : coverpoint awlen {bins all_lenghts[]={[0:255]};}
+  endgroup
+  
+  axi_cov cov_inst1 = new();
+  initial begin
+    clk=1'b0;
+    rst_n =1'b0;
+    awsize=3'b0;
+    awlen =8'h0; 
+    
+    #20 rst_n=1'b1;
+    $display("Starting AXI 4KB boundary test...");
+    //packet pkt;
+    pkt = new();
+    
+    repeat (2048) begin
+      void'(pkt.randomize());
+      //pkt.randomize();
+      
+      @(posedge clk);
+      awsize = pkt.awsize;
+      awlen  = pkt.awlen;
+      awvalid=1;
+      $display("At [%0t], awsize=%0d and awlen =%0d Total_size=%0d",$time,awsize,awlen,((1<<awsize) * (awlen+1)));
+      #10;
+    end
+    
+    #100;
+    $display("Functional coverage = %0.2f%%", cov_inst1.get_inst_coverage());
+    $finish;
+  end
+    
+  initial begin
+    $dumpfile("dump.vcd"); $dumpvars;
+  end
+  
+endmodule
